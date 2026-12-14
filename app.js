@@ -3,7 +3,7 @@
    App de tareas familiar para una tablet compartida. Todo se guarda en este dispositivo
    (localStorage) y se puede copiar a un archivo desde el panel. */
 (() => {
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const KEY = 'tareasFamilia.datos';
   const SNAPS = 'tareasFamilia.copiasInternas';
   const IDLE_MS = 3 * 60 * 1000;
@@ -48,7 +48,10 @@
 
   // Catálogo de base. Al subir CATALOG_VERSION, las tablets que ya tienen datos reciben
   // las tareas nuevas (se comparan por nombre) sin tocar las que ya existen.
-  const CATALOG_VERSION = 2;
+  const CATALOG_VERSION = 3;
+  const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+  const LAB = [1, 2, 3, 4, 5];
   const RETIRED_BASE = ['Poner la mesa', 'Doblar y guardar la ropa']; // se desactivan al actualizar
   function baseTasks() {
     const T = (title, icon, points, who, rec, extra = {}) => ({ title, icon, points, who, rec, perPerson: false, approval: false, assignee: null, active: true, ...extra });
@@ -98,8 +101,8 @@
       T('Echar una mano: 15 minutos', '🤝', 10, 'todos', 'varias'),
       T('Regar las plantas', '🌱', 5, 'todos', 'varias'),
       // Llevar y traer
-      T('Llevar a Ana al cole', '🚗', 10, 'mayores', 'diaria'),
-      T('Recoger a Ana del cole', '🏫', 10, 'mayores', 'diaria')
+      T('Llevar a Ana al cole', '🚗', 10, 'mayores', 'diaria', { days: LAB }),
+      T('Recoger a Ana del cole', '🏫', 10, 'mayores', 'diaria', { days: LAB })
     ];
   }
   const normTitle = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -112,16 +115,25 @@
     return n;
   }
   function upgradeCatalog(s) {
-    if ((s.catalogVersion || 1) >= CATALOG_VERSION) return null;
-    const retired = new Set(RETIRED_BASE.map(normTitle));
-    let off = 0;
-    for (const t of s.tasks) if (t.active && retired.has(normTitle(t.title))) { t.active = false; off++; }
-    // «Aspirar el salón» pasa a llamarse «Aspirar a fondo» (ahora lo diario lo hace el chachito)
-    for (const t of s.tasks) if (normTitle(t.title) === 'aspirar el salon') t.title = 'Aspirar a fondo';
-    const added = addMissingBase(s);
+    const v = s.catalogVersion || 1;
+    if (v >= CATALOG_VERSION) return null;
+    let added = 0, off = 0;
+    if (v < 2) {
+      const retired = new Set(RETIRED_BASE.map(normTitle));
+      for (const t of s.tasks) if (t.active && retired.has(normTitle(t.title))) { t.active = false; off++; }
+      // «Aspirar el salón» pasa a llamarse «Aspirar a fondo» (ahora lo diario lo hace el chachito)
+      for (const t of s.tasks) if (normTitle(t.title) === 'aspirar el salon') t.title = 'Aspirar a fondo';
+      added = addMissingBase(s);
+    }
+    if (v < 3) {
+      // El cole solo de lunes a viernes
+      const cole = new Set(['llevar a ana al cole', 'recoger a ana del cole']);
+      for (const t of s.tasks) if (cole.has(normTitle(t.title)) && !t.days) t.days = LAB.slice();
+    }
     s.catalogVersion = CATALOG_VERSION;
     return { added, off };
   }
+
   function defaultRewards() {
     const R = (title, icon, cost) => ({ id: uid(), title, icon, cost, active: true });
     return [
@@ -203,6 +215,18 @@
   const backupOverdue = () => daysSince(S.lastBackup) >= BACKUP_DAYS;
 
   function periodOf(t) { return t.rec === 'diaria' ? dayKey() : (t.rec === 'semanal' || t.rec === 'varias') ? S.week.key : 'once'; }
+  const todayNum = (d = new Date()) => (d.getDay() + 6) % 7 + 1; // 1 = lunes … 7 = domingo
+  const allDays = t => !t.days || t.days.length === 0 || t.days.length === 7;
+  const onToday = t => allDays(t) || t.days.includes(todayNum());
+  // «Toca hoy»: tareas que hay que hacer hoy (diarias, o con días marcados que incluyen hoy)
+  const dueToday = t => onToday(t) && (t.rec === 'diaria' || !allDays(t));
+  function daysText(t) {
+    if (allDays(t)) return '';
+    const d = [...t.days].sort((a, b) => a - b);
+    if (d.join() === '1,2,3,4,5') return 'De lunes a viernes';
+    if (d.join() === '6,7') return 'Fines de semana';
+    return d.map(n => WEEKDAYS[n - 1]).join(' ');
+  }
   function eligible(t, m) {
     if (!t.active) return false;
     if (t.assignee) return t.assignee === m.id;
@@ -474,7 +498,7 @@
     return `<div class="task ${cls}">
       <div class="task-head"><span class="task-emoji" aria-hidden="true">${esc(t.icon)}</span>
         <div><div class="task-title">${esc(t.title)}</div>
-          <div class="task-meta"><span class="chip pts">+${p}</span><span class="chip">${REC_SHORT[t.rec]}</span>
+          <div class="task-meta">${s === 'free' && dueToday(t) ? '<span class="chip today">Toca hoy</span>' : ''}<span class="chip pts">+${p}</span><span class="chip">${REC_SHORT[t.rec]}</span>${daysText(t) ? `<span class="chip">${daysText(t)}</span>` : ''}
           ${t.approval ? '<span class="chip rev">Con revisión</span>' : ''}${t.assignee ? `<span class="chip asg">Para ${t.assignee === m.id ? 'ti' : esc(nameOf(t.assignee))}</span>` : ''}</div></div></div>
       ${stateLine}${buttons ? `<div class="row">${buttons}</div>` : ''}
     </div>`;
@@ -524,17 +548,26 @@
 
   function board(m) {
     const items = itemsFor(m).map(it => ({ it, s: stateOf(it, m) }));
-    const mineIt = items.filter(x => x.s === 'mine' || (x.s === 'pending' && x.it.c.by === m.id) || (x.s === 'free' && x.it.t.assignee === m.id));
-    const free = items.filter(x => x.s === 'free' && x.it.t.assignee !== m.id);
+    const rank = x => dueToday(x.it.t) ? 0 : onToday(x.it.t) ? 1 : 2;
+    const byRank = (a, b) => rank(a) - rank(b) || b.it.t.points - a.it.t.points;
+    const mineIt = items.filter(x => x.s === 'mine' || (x.s === 'pending' && x.it.c.by === m.id) || (x.s === 'free' && x.it.t.assignee === m.id)).sort(byRank);
+    const freeAll = items.filter(x => x.s === 'free' && x.it.t.assignee !== m.id);
+    const today = freeAll.filter(x => dueToday(x.it.t)).sort(byRank);
+    const anyday = freeAll.filter(x => !dueToday(x.it.t) && onToday(x.it.t)).sort(byRank);
+    const later = freeAll.filter(x => !onToday(x.it.t)).sort(byRank);
     const others = items.filter(x => x.s === 'taken' || (x.s === 'pending' && x.it.c.by !== m.id));
     const done = items.filter(x => x.s === 'done');
-    const sec = (title, sub, list, empty) => `<h2 class="section-title">${title} ${sub ? `<span class="muted">${sub}</span>` : ''}</h2>
-      ${list.length ? `<div class="tasks">${list.map(x => taskCard(x.it, m)).join('')}</div>` : `<p class="empty">${empty}</p>`}`;
+    const sec = (title, sub, list, empty, cls = '') => `<h2 class="section-title">${title} ${sub ? `<span class="muted">${sub}</span>` : ''}</h2>
+      ${list.length ? `<div class="tasks ${cls}">${list.map(x => taskCard(x.it, m)).join('')}</div>` : (empty ? `<p class="empty">${empty}</p>` : '')}`;
+    const dayName = WEEKDAY_NAMES[todayNum() - 1];
     return sec('Mis tareas', mineIt.length ? `(${mineIt.length})` : '', mineIt, 'Todavía no te has pedido ninguna. Elige alguna del tablón 👇')
-      + sec('Tablón: tareas libres', 'Pídete las que vayas a hacer', free, 'No quedan tareas libres. ¡Buen trabajo!')
+      + sec(`🔥 Tocan hoy, ${dayName}`, today.length ? '¡Pídetelas antes que otro!' : '', today, 'Las de hoy ya están cogidas o hechas. ¡Bien!')
+      + sec('Cuando quieras', 'Libres, cualquier día', anyday, '')
       + (others.length ? sec('Cogidas por otros', '', others, '') : '')
-      + (done.length ? sec('Hechas', 'hoy o esta semana', done, '') : '');
+      + (done.length ? sec('Hechas', 'hoy o esta semana', done, '') : '')
+      + (later.length ? sec('Otros días', 'Hoy no tocan', later, '', 'later') : '');
   }
+
 
   function shop(m) {
     const h = hucha(m.id);
@@ -559,9 +592,10 @@
 
   function kidBoard(m) {
     const items = itemsFor(m).map(it => ({ it, s: stateOf(it, m) }))
-      .filter(x => !(x.s === 'done' && x.it.c.by !== m.id));
+      .filter(x => !(x.s === 'done' && x.it.c.by !== m.id))
+      .filter(x => onToday(x.it.t) || x.s !== 'free');
     const order = { mine: 0, free: 1, pending: 2, done: 3, taken: 4 };
-    items.sort((a, b) => order[a.s] - order[b.s]);
+    items.sort((a, b) => order[a.s] - order[b.s] || (dueToday(b.it.t) - dueToday(a.it.t)));
     if (!items.length) return '<p class="empty" style="font-size:1.4rem">Ahora no hay tareas para ti. 🌈</p>';
     return `<div class="task-grid">${items.map(({ it, s }) => {
       const c = it.c, p = c && c.pts != null ? c.pts : it.t.points;
@@ -669,6 +703,7 @@
 
   function taskSub(t) {
     const bits = [`${t.points} pts`, WHO[t.who], REC_SHORT[t.rec]];
+    if (daysText(t)) bits.push(daysText(t).toLowerCase());
     if (t.perPerson) bits.push('cada uno la suya');
     if (t.approval) bits.push('con revisión');
     if (t.assignee) bits.push(`solo ${nameOf(t.assignee)}`);
@@ -782,6 +817,10 @@
       <div class="field"><span class="label">Puntos</span><div class="stepper"><button class="btn small" data-a="step" data-f="points" data-d="-5">−5</button><button class="btn small" data-a="step" data-f="points" data-d="-1">−1</button><input class="input" type="number" inputmode="numeric" value="${d.points}" data-f="points" data-num="1"><button class="btn small" data-a="step" data-f="points" data-d="1">+1</button><button class="btn small" data-a="step" data-f="points" data-d="5">+5</button></div></div>
       <div class="field"><span class="label">¿Quién puede hacerla?</span>${seg('who', d.who, [['todos', 'Todos'], ['mayores', 'Mayores'], ['peques', 'Solo peques']])}</div>
       <div class="field"><span class="label">¿Cada cuánto?</span>${seg('rec', d.rec, Object.entries(REC))}</div>
+      <div class="field"><span class="label">¿Qué días toca?</span>
+        <div class="row"><div class="seg">${WEEKDAYS.map((l, i) => `<button class="${!d.days || !d.days.length || d.days.includes(i + 1) ? 'on' : ''}" data-a="dayToggle" data-v="${i + 1}" aria-label="${WEEKDAY_NAMES[i]}">${l}</button>`).join('')}</div>
+        <button class="btn ghost small" data-a="dayPreset" data-v="all">Todos</button><button class="btn ghost small" data-a="dayPreset" data-v="lab">Lun–Vie</button><button class="btn ghost small" data-a="dayPreset" data-v="fin">Fin de semana</button></div>
+        <span class="muted small-text">Los días que toca sale arriba con la etiqueta «Toca hoy». Los demás días aparece al final, en «Otros días».</span></div>
       ${d.rec !== 'varias' ? `<label class="toggle"><input type="checkbox" data-f="perPerson" ${d.perPerson ? 'checked' : ''}> Cada uno la suya (p. ej. «hacer la cama»: cada persona puede hacerla y sumar)</label>` : ''}
       <label class="toggle"><input type="checkbox" data-f="approval" ${d.approval ? 'checked' : ''}> Necesita tu aprobación antes de sumar puntos</label>
       <div class="field" style="margin-top:0.6rem"><label for="ta">Asignar a alguien (opcional)</label>
@@ -1015,6 +1054,14 @@
       dr[d.f] = d.v;
       render();
     },
+    dayToggle(d) {
+      const dr = ui.modal.draft, n = +d.v;
+      let days = !dr.days || !dr.days.length ? [1, 2, 3, 4, 5, 6, 7] : dr.days.slice();
+      days = days.includes(n) ? days.filter(x => x !== n) : [...days, n].sort((a, b) => a - b);
+      if (!days.length) return toast('Tiene que tocar al menos un día', true);
+      dr.days = days.length === 7 ? null : days; render();
+    },
+    dayPreset(d) { ui.modal.draft.days = d.v === 'all' ? null : d.v === 'lab' ? [1, 2, 3, 4, 5] : [6, 7]; render(); },
     step(d) {
       const dr = ui.modal.draft;
       dr[d.f] = Math.max(0, (parseInt(dr[d.f], 10) || 0) + +d.d);

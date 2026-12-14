@@ -276,3 +276,8 @@ table.tbl { width: 100%; border-collapse: collapse; background: var(--card); bor
 
 .nav-btn svg, .modal h2 svg { width: 1.2em; height: 1.2em; flex-shrink: 0; vertical-align: -0.15em; }
 .admin-main .panel h2 { font-size: 1.15rem; }
+
+.chip.today { background: #FFE8CC; color: #A33A08; }
+.tasks.later .task { opacity: 0.6; }
+.kid-card { position: relative; }
+.kid-today { position: absolute; top: 0.6rem; right: 0.7rem; background: #E8590C; color: #fff; font-weight: 900; font-size: 1rem; padding: 0.2rem 0.7rem; border-radius: 999px; }
