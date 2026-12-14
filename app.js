@@ -3,7 +3,7 @@
    App de tareas familiar para una tablet compartida. Todo se guarda en este dispositivo
    (localStorage) y se puede copiar a un archivo desde el panel. */
 (() => {
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const KEY = 'tareasFamilia.datos';
   const SNAPS = 'tareasFamilia.copiasInternas';
   const IDLE_MS = 3 * 60 * 1000;
@@ -34,7 +34,7 @@
   };
 
   const COLORS = ['#3B5BDB', '#C2255C', '#0B7285', '#7048E8', '#E8590C', '#2B8A3E', '#1971C2', '#E67700'];
-  const TASK_EMOJIS = ['🛏️', '🪥', '🧸', '🍽️', '🎒', '🧺', '🗑️', '🫧', '🧽', '🧹', '🚿', '🚽', '👕', '🧦', '🛒', '🍳', '🥗', '🌱', '🐶', '🐱', '🪴', '📚', '✏️', '🚗', '🪟', '🛋️', '♻️', '🧼', '🍞', '🧤', '👟', '🍲', '🛍️', '🌀', '🤖', '🪣', '🏡', '🪵', '💧', '💩', '🦮', '🥚', '🐔', '🧪', '🔬', '🏊', '🌳', '🔨', '🤝', '🏫', '⭐'];
+  const TASK_EMOJIS = ['🛏️', '🪥', '🧸', '🍽️', '🎒', '🧺', '🗑️', '🫧', '🧽', '🧹', '🚿', '🚽', '👕', '🧦', '🛒', '🍳', '🥗', '🌱', '🐶', '🐱', '🪴', '📚', '✏️', '🚗', '🪟', '🛋️', '♻️', '🧼', '🍞', '🧤', '👟', '🍲', '🛍️', '🌀', '🤖', '🪣', '🏡', '🪵', '💧', '💩', '🦮', '🥚', '🐔', '🧪', '🔬', '🏊', '🌳', '🔨', '🤝', '🏫', '🌽', '⭐'];
   const REWARD_EMOJIS = ['🍕', '🎬', '🎮', '🏕️', '🍦', '🎁', '🛝', '📱', '🎨', '🧁', '🏊', '🎳', '🥞', '🎟️', '💤', '👑', '🚲', '📖', '🎤', '🍿', '💶', '🌮'];
   const WHO = { todos: 'Todos', mayores: 'Mayores', peques: 'Peques' };
   const REC = { diaria: 'Cada día', semanal: 'Una vez por semana', varias: 'Siempre que haga falta', puntual: 'Solo una vez' };
@@ -48,7 +48,7 @@
 
   // Catálogo de base. Al subir CATALOG_VERSION, las tablets que ya tienen datos reciben
   // las tareas nuevas (se comparan por nombre) sin tocar las que ya existen.
-  const CATALOG_VERSION = 3;
+  const CATALOG_VERSION = 4;
   const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   const WEEKDAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
   const LAB = [1, 2, 3, 4, 5];
@@ -64,10 +64,10 @@
       // Cocina y comidas
       T('Hacer la comida', '🍲', 25, 'mayores', 'diaria'),
       T('Hacer la cena', '🍳', 20, 'mayores', 'diaria'),
-      T('Quitar la mesa', '🍽️', 5, 'todos', 'varias'),
-      T('Fregar los platos', '🧽', 15, 'mayores', 'varias'),
-      T('Poner el lavavajillas', '🫧', 10, 'mayores', 'varias'),
-      T('Vaciar el lavavajillas', '🫧', 10, 'mayores', 'varias'),
+      T('Quitar la mesa', '🍽️', 5, 'todos', 'varias', { everyDay: true }),
+      T('Fregar los platos', '🧽', 15, 'mayores', 'varias', { everyDay: true }),
+      T('Poner el lavavajillas', '🫧', 10, 'mayores', 'varias', { everyDay: true }),
+      T('Vaciar el lavavajillas', '🫧', 10, 'mayores', 'varias', { everyDay: true }),
       T('Sacar la basura', '🗑️', 10, 'mayores', 'diaria'),
       // Compra
       T('Hacer la compra', '🛒', 40, 'mayores', 'varias'),
@@ -84,12 +84,12 @@
       T('Barrer y limpiar el exterior de la casa', '🏡', 25, 'mayores', 'semanal', { approval: true }),
       T('Traer leña', '🪵', 10, 'todos', 'varias'),
       // Mía
-      T('Dar de comer a Mía', '🐶', 5, 'todos', 'varias'),
+      T('Dar de comer a Mía', '🐶', 5, 'todos', 'varias', { everyDay: true }),
       T('Ponerle agua limpia a Mía', '💧', 3, 'todos', 'diaria'),
       T('Recoger las cacas de Mía', '💩', 10, 'todos', 'diaria'),
-      T('Sacar a pasear a Mía', '🦮', 15, 'todos', 'varias'),
       // Gallinas
-      T('Dar de comer a las gallinas y recoger los huevos', '🥚', 5, 'todos', 'diaria'),
+      T('Dar de comer a las gallinas', '🌽', 5, 'todos', 'diaria'),
+      T('Recoger los huevos', '🥚', 5, 'todos', 'diaria'),
       T('Limpiar el gallinero', '🐔', 25, 'mayores', 'semanal', { approval: true }),
       // Piscina
       T('Poner cloro a la piscina', '🧪', 5, 'mayores', 'varias'),
@@ -99,7 +99,6 @@
       T('Jardín: 30 minutos de trabajo', '🌳', 20, 'mayores', 'varias'),
       T('Arreglos y bricolaje: 30 minutos', '🔨', 20, 'mayores', 'varias'),
       T('Echar una mano: 15 minutos', '🤝', 10, 'todos', 'varias'),
-      T('Regar las plantas', '🌱', 5, 'todos', 'varias'),
       // Llevar y traer
       T('Llevar a Ana al cole', '🚗', 10, 'mayores', 'diaria', { days: LAB }),
       T('Recoger a Ana del cole', '🏫', 10, 'mayores', 'diaria', { days: LAB })
@@ -129,6 +128,17 @@
       // El cole solo de lunes a viernes
       const cole = new Set(['llevar a ana al cole', 'recoger a ana del cole']);
       for (const t of s.tasks) if (cole.has(normTitle(t.title)) && !t.days) t.days = LAB.slice();
+    }
+    if (v < 4) {
+      const every = new Set(['quitar la mesa', 'fregar los platos', 'poner el lavavajillas', 'vaciar el lavavajillas', 'dar de comer a mia']);
+      const gone = new Set(['sacar a pasear a mia', 'regar las plantas']);
+      for (const t of s.tasks) {
+        const n = normTitle(t.title);
+        if (every.has(n) && t.everyDay === undefined && t.rec !== 'diaria') t.everyDay = true;
+        if (gone.has(n) && t.active) { t.active = false; off++; }
+        if (n === 'dar de comer a las gallinas y recoger los huevos') { t.title = 'Dar de comer a las gallinas'; t.icon = '🌽'; }
+      }
+      added += addMissingBase(s);
     }
     s.catalogVersion = CATALOG_VERSION;
     return { added, off };
@@ -219,7 +229,7 @@
   const allDays = t => !t.days || t.days.length === 0 || t.days.length === 7;
   const onToday = t => allDays(t) || t.days.includes(todayNum());
   // «Toca hoy»: tareas que hay que hacer hoy (diarias, o con días marcados que incluyen hoy)
-  const dueToday = t => onToday(t) && (t.rec === 'diaria' || !allDays(t));
+  const dueToday = t => onToday(t) && (t.rec === 'diaria' || t.everyDay || !allDays(t));
   function daysText(t) {
     if (allDays(t)) return '';
     const d = [...t.days].sort((a, b) => a - b);
@@ -704,6 +714,7 @@
   function taskSub(t) {
     const bits = [`${t.points} pts`, WHO[t.who], REC_SHORT[t.rec]];
     if (daysText(t)) bits.push(daysText(t).toLowerCase());
+    if (t.everyDay && t.rec !== 'diaria') bits.push('toca a diario');
     if (t.perPerson) bits.push('cada uno la suya');
     if (t.approval) bits.push('con revisión');
     if (t.assignee) bits.push(`solo ${nameOf(t.assignee)}`);
@@ -821,6 +832,7 @@
         <div class="row"><div class="seg">${WEEKDAYS.map((l, i) => `<button class="${!d.days || !d.days.length || d.days.includes(i + 1) ? 'on' : ''}" data-a="dayToggle" data-v="${i + 1}" aria-label="${WEEKDAY_NAMES[i]}">${l}</button>`).join('')}</div>
         <button class="btn ghost small" data-a="dayPreset" data-v="all">Todos</button><button class="btn ghost small" data-a="dayPreset" data-v="lab">Lun–Vie</button><button class="btn ghost small" data-a="dayPreset" data-v="fin">Fin de semana</button></div>
         <span class="muted small-text">Los días que toca sale arriba con la etiqueta «Toca hoy». Los demás días aparece al final, en «Otros días».</span></div>
+      ${d.rec !== 'diaria' ? `<label class="toggle"><input type="checkbox" data-f="everyDay" ${d.everyDay ? 'checked' : ''}> Hay que hacerla todos los días que toca (sale arriba con «Toca hoy»)</label>` : ''}
       ${d.rec !== 'varias' ? `<label class="toggle"><input type="checkbox" data-f="perPerson" ${d.perPerson ? 'checked' : ''}> Cada uno la suya (p. ej. «hacer la cama»: cada persona puede hacerla y sumar)</label>` : ''}
       <label class="toggle"><input type="checkbox" data-f="approval" ${d.approval ? 'checked' : ''}> Necesita tu aprobación antes de sumar puntos</label>
       <div class="field" style="margin-top:0.6rem"><label for="ta">Asignar a alguien (opcional)</label>
