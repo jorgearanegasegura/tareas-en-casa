@@ -3,7 +3,7 @@
    App de tareas familiar para una tablet compartida. Todo se guarda en este dispositivo
    (localStorage) y se puede copiar a un archivo desde el panel. */
 (() => {
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const KEY = 'tareasFamilia.datos';
   const SNAPS = 'tareasFamilia.copiasInternas';
   const IDLE_MS = 3 * 60 * 1000;
@@ -34,7 +34,7 @@
   };
 
   const COLORS = ['#3B5BDB', '#C2255C', '#0B7285', '#7048E8', '#E8590C', '#2B8A3E', '#1971C2', '#E67700'];
-  const TASK_EMOJIS = ['🛏️', '🪥', '🧸', '🍽️', '🎒', '🧺', '🗑️', '🫧', '🧽', '🧹', '🚿', '🚽', '👕', '🧦', '🛒', '🍳', '🥗', '🌱', '🐶', '🐱', '🪴', '📚', '✏️', '🚗', '🪟', '🛋️', '♻️', '🧼', '🍞', '🧤', '👟', '⭐'];
+  const TASK_EMOJIS = ['🛏️', '🪥', '🧸', '🍽️', '🎒', '🧺', '🗑️', '🫧', '🧽', '🧹', '🚿', '🚽', '👕', '🧦', '🛒', '🍳', '🥗', '🌱', '🐶', '🐱', '🪴', '📚', '✏️', '🚗', '🪟', '🛋️', '♻️', '🧼', '🍞', '🧤', '👟', '🍲', '🛍️', '🌀', '🤖', '🪣', '🏡', '🪵', '💧', '💩', '🦮', '🥚', '🐔', '🧪', '🔬', '🏊', '🌳', '🔨', '🤝', '🏫', '⭐'];
   const REWARD_EMOJIS = ['🍕', '🎬', '🎮', '🏕️', '🍦', '🎁', '🛝', '📱', '🎨', '🧁', '🏊', '🎳', '🥞', '🎟️', '💤', '👑', '🚲', '📖', '🎤', '🍿', '💶', '🌮'];
   const WHO = { todos: 'Todos', mayores: 'Mayores', peques: 'Peques' };
   const REC = { diaria: 'Cada día', semanal: 'Una vez por semana', varias: 'Siempre que haga falta', puntual: 'Solo una vez' };
@@ -46,26 +46,81 @@
   let lastTouch = Date.now();
   let deferredInstall = null;
 
-  function defaultTasks() {
-    const T = (title, icon, points, who, rec, extra = {}) => ({ id: uid(), title, icon, points, who, rec, perPerson: false, approval: false, assignee: null, active: true, ...extra });
+  // Catálogo de base. Al subir CATALOG_VERSION, las tablets que ya tienen datos reciben
+  // las tareas nuevas (se comparan por nombre) sin tocar las que ya existen.
+  const CATALOG_VERSION = 2;
+  const RETIRED_BASE = ['Poner la mesa', 'Doblar y guardar la ropa']; // se desactivan al actualizar
+  function baseTasks() {
+    const T = (title, icon, points, who, rec, extra = {}) => ({ title, icon, points, who, rec, perPerson: false, approval: false, assignee: null, active: true, ...extra });
     return [
+      // Cada uno lo suyo
       T('Hacer la cama', '🛏️', 5, 'todos', 'diaria', { perPerson: true }),
-      T('Recoger los juguetes', '🧸', 5, 'peques', 'diaria'),
       T('Ropa sucia al cesto', '🧺', 3, 'peques', 'diaria', { perPerson: true }),
       T('Preparar la mochila', '🎒', 5, 'peques', 'diaria', { perPerson: true }),
-      T('Poner la mesa', '🍽️', 5, 'todos', 'diaria'),
-      T('Quitar la mesa', '🍽️', 5, 'todos', 'diaria'),
-      T('Sacar la basura', '🗑️', 10, 'mayores', 'diaria'),
-      T('Poner el lavavajillas', '🫧', 10, 'mayores', 'diaria'),
-      T('Vaciar el lavavajillas', '🫧', 10, 'mayores', 'diaria'),
+      T('Recoger los juguetes', '🧸', 5, 'peques', 'diaria'),
+      // Cocina y comidas
+      T('Hacer la comida', '🍲', 25, 'mayores', 'diaria'),
       T('Hacer la cena', '🍳', 20, 'mayores', 'diaria'),
+      T('Quitar la mesa', '🍽️', 5, 'todos', 'varias'),
+      T('Fregar los platos', '🧽', 15, 'mayores', 'varias'),
+      T('Poner el lavavajillas', '🫧', 10, 'mayores', 'varias'),
+      T('Vaciar el lavavajillas', '🫧', 10, 'mayores', 'varias'),
+      T('Sacar la basura', '🗑️', 10, 'mayores', 'diaria'),
+      // Compra
+      T('Hacer la compra', '🛒', 40, 'mayores', 'varias'),
+      T('Guardar la compra', '🛍️', 10, 'todos', 'varias'),
+      // Ropa
+      T('Poner una lavadora', '🌀', 5, 'mayores', 'varias'),
       T('Tender la ropa', '👕', 10, 'mayores', 'varias'),
-      T('Doblar y guardar la ropa', '🧦', 10, 'mayores', 'varias'),
-      T('Aspirar el salón', '🧹', 20, 'mayores', 'semanal', { approval: true }),
-      T('Fregar el suelo', '🧽', 20, 'mayores', 'semanal', { approval: true }),
+      T('Recoger la ropa tendida y guardarla', '🧦', 15, 'mayores', 'varias'),
+      // Limpieza
+      T('Enchufar el chachito y revisarlo', '🤖', 5, 'todos', 'diaria'),
+      T('Aspirar a fondo', '🧹', 20, 'mayores', 'semanal', { approval: true }),
+      T('Fregar el suelo', '🪣', 20, 'mayores', 'semanal', { approval: true }),
       T('Limpiar el baño', '🚽', 25, 'mayores', 'semanal', { approval: true }),
-      T('Regar las plantas', '🌱', 5, 'todos', 'semanal')
+      T('Barrer y limpiar el exterior de la casa', '🏡', 25, 'mayores', 'semanal', { approval: true }),
+      T('Traer leña', '🪵', 10, 'todos', 'varias'),
+      // Mía
+      T('Dar de comer a Mía', '🐶', 5, 'todos', 'varias'),
+      T('Ponerle agua limpia a Mía', '💧', 3, 'todos', 'diaria'),
+      T('Recoger las cacas de Mía', '💩', 10, 'todos', 'diaria'),
+      T('Sacar a pasear a Mía', '🦮', 15, 'todos', 'varias'),
+      // Gallinas
+      T('Dar de comer a las gallinas y recoger los huevos', '🥚', 5, 'todos', 'diaria'),
+      T('Limpiar el gallinero', '🐔', 25, 'mayores', 'semanal', { approval: true }),
+      // Piscina
+      T('Poner cloro a la piscina', '🧪', 5, 'mayores', 'varias'),
+      T('Hacer el test del agua de la piscina', '🔬', 5, 'mayores', 'varias'),
+      T('Pasar la barredera a la piscina', '🏊', 20, 'mayores', 'varias'),
+      // Jardín y arreglos, por bloques de tiempo (se pueden apuntar varios al día)
+      T('Jardín: 30 minutos de trabajo', '🌳', 20, 'mayores', 'varias'),
+      T('Arreglos y bricolaje: 30 minutos', '🔨', 20, 'mayores', 'varias'),
+      T('Echar una mano: 15 minutos', '🤝', 10, 'todos', 'varias'),
+      T('Regar las plantas', '🌱', 5, 'todos', 'varias'),
+      // Llevar y traer
+      T('Llevar a Ana al cole', '🚗', 10, 'mayores', 'diaria'),
+      T('Recoger a Ana del cole', '🏫', 10, 'mayores', 'diaria')
     ];
+  }
+  const normTitle = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  function defaultTasks() { return baseTasks().map(t => ({ ...t, id: uid() })); }
+  // Añade al catálogo las tareas de base que falten. Devuelve cuántas añadió.
+  function addMissingBase(s) {
+    const have = new Set(s.tasks.map(t => normTitle(t.title)));
+    let n = 0;
+    for (const t of baseTasks()) if (!have.has(normTitle(t.title))) { s.tasks.push({ ...t, id: uid() }); n++; }
+    return n;
+  }
+  function upgradeCatalog(s) {
+    if ((s.catalogVersion || 1) >= CATALOG_VERSION) return null;
+    const retired = new Set(RETIRED_BASE.map(normTitle));
+    let off = 0;
+    for (const t of s.tasks) if (t.active && retired.has(normTitle(t.title))) { t.active = false; off++; }
+    // «Aspirar el salón» pasa a llamarse «Aspirar a fondo» (ahora lo diario lo hace el chachito)
+    for (const t of s.tasks) if (normTitle(t.title) === 'aspirar el salon') t.title = 'Aspirar a fondo';
+    const added = addMissingBase(s);
+    s.catalogVersion = CATALOG_VERSION;
+    return { added, off };
   }
   function defaultRewards() {
     const R = (title, icon, cost) => ({ id: uid(), title, icon, cost, active: true });
@@ -85,7 +140,7 @@
       tasks: defaultTasks(), rewards: defaultRewards(),
       claims: {}, ledger: [], redemptions: [],
       week: { key: weekKey(), mode: 'tienda' }, nextMode: 'tienda',
-      history: [], lastBackup: null, settings: { ligaBonus: 20 }
+      history: [], lastBackup: null, settings: { ligaBonus: 20 }, catalogVersion: CATALOG_VERSION
     };
   }
   function load() {
@@ -299,7 +354,7 @@
       const desc = fecha ? `la copia del ${fecha.getDate()} de ${MES[fecha.getMonth()]} a las ${pad(fecha.getHours())}:${pad(fecha.getMinutes())}` : 'esa copia';
       const apply = () => {
         if (S) safetySnapshot();
-        S = st; migrate(S); S.lastBackup = Date.now(); save(); rollover();
+        S = st; migrate(S); upgradeCatalog(S); S.lastBackup = Date.now(); save(); rollover();
         ui.modal = null; ui.setup = null;
         toast('Copia restaurada', true);
         render();
@@ -622,7 +677,7 @@
   function adminTasks() {
     const list = [...S.tasks].sort((a, b) => (b.active - a.active) || a.title.localeCompare(b.title, 'es'));
     return `<h2>Tablón de tareas</h2><p class="lead">Las tareas que aparecen en el tablón. Cada uno se pide las que quiere; tú decides cuánto vale cada una y quién puede hacerla.</p>
-      <div class="row" style="margin-bottom:0.9rem"><button class="btn primary" data-a="taskNew">${ICON.plus} Nueva tarea</button></div>
+      <div class="row" style="margin-bottom:0.9rem"><button class="btn primary" data-a="taskNew">${ICON.plus} Nueva tarea</button><button class="btn soft" data-a="taskBase">Recuperar tareas de base que falten</button></div>
       <div class="list">${list.map(t => `<div class="item ${t.active ? '' : 'inactive'}"><span class="iemoji">${esc(t.icon)}</span>
         <div><div class="ititle">${esc(t.title)}${t.active ? '' : ' (desactivada)'}</div><div class="isub">${esc(taskSub(t))}</div></div><span class="spacer"></span>
         <button class="btn small" data-a="taskEdit" data-id="${t.id}">Editar</button></div>`).join('')}</div>`;
@@ -890,6 +945,10 @@
     },
 
     // editores
+    taskBase() {
+      const n = addMissingBase(S); save();
+      toast(n ? `Añadidas ${n} tareas de base` : 'Ya están todas las tareas de base', true); render();
+    },
     taskNew() { ui.modal = { type: 'task', isNew: true, draft: { title: '', icon: '⭐', points: 10, who: 'todos', rec: 'diaria', perPerson: false, approval: false, assignee: null, active: true } }; render(); },
     taskEdit(d) { const t = taskById(d.id); ui.modal = { type: 'task', id: t.id, draft: { ...t } }; render(); },
     taskSave() {
@@ -1042,7 +1101,12 @@
 
   /* ================= arranque ================= */
   load();
-  if (S) { rollover(); dailySnapshot(); } else ui.setup = freshSetup();
+  if (S) {
+    dailySnapshot();
+    const up = upgradeCatalog(S);
+    rollover(); save();
+    if (up && up.added) setTimeout(() => toast(`Tablón actualizado: ${up.added} tareas nuevas`, true), 600);
+  } else ui.setup = freshSetup();
   render();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
